@@ -15,6 +15,7 @@ function _init()
 	jo=0
 	cones={}
 	marks={}
+	pw={}
 	dust={}
 	x=0
 	y=-136
@@ -181,15 +182,28 @@ function _update()
 		fa+=d*.12
 		local va=(.25+atan2(vx,-vy))%1
 		slip=abs((va-fa+.5)%1-.5)
-		if on and spd>.35 and slip>.12 then
+		if on and spd>.2 and slip>.02 then
 			local fx=sin(fa)
 			local fy=-cos(fa)
-			for k=-1,1,2 do
-				add(marks,{x=x-fx*3-fy*2*k,y=y-fy*3+fx*2*k,l=45})
+			local ox=fy*.85
+			local oy=-fx*.85
+			for i=1,2 do
+				local k=i*2-3
+				local wx=x-fx*3-fy*2*k
+				local wy=y-fy*3+fx*2*k
+				local p=pw[i]
+				if p then
+					add(marks,{x=p.x+ox,y=p.y+oy,x2=wx+ox,y2=wy+oy,l=64})
+					add(marks,{x=p.x-ox,y=p.y-oy,x2=wx-ox,y2=wy-oy,l=32})
+				end
+				pw[i]={x=wx,y=wy}
 			end
-			while #marks>60 do
+			while #marks>200 do
 				deli(marks,1)
 			end
+		else
+			pw[1]=nil
+			pw[2]=nil
 		end
 	end
 
@@ -405,7 +419,7 @@ function _draw()
 	end
 
 	for m in all(marks) do
-		pset(m.x,m.y,0)
+		line(m.x,m.y,m.x2,m.y2,0)
 	end
 	for m in all(dust) do
 		pset(m.x,m.y,m.l>7 and 6 or 7)

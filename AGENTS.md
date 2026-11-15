@@ -29,8 +29,13 @@ PICO-8 lives at `C:\Util\pico-8\pico8.exe` (not on PATH). Its cart root is
   heading vector to 0–7. Edges are stamped twice per segment side (t=.3 and .7); a single stamp
   leaves gaps where the outer edge stretches to >8 px at a corner.
 - Physics is 8-way acceleration (`btn` 0–3) with friction `.955` on asphalt, `.90` on grass. The
-  car's facing (`fa`) lerps toward the pressed direction, so it visibly slides; `slip` above `.12`
-  drops skid marks (`marks`), grass adds dust and screen shake.
+  car's facing (`fa`) lerps toward the pressed direction, so it visibly slides; `slip` above `.02`
+  turns on asphalt drops skid marks, grass adds dust and screen shake.
+- Skid marks (`marks`) are short `line()` segments between last frame's and this frame's rear-wheel
+  positions — `pw[1..2]` holds the previous wheel points and is cleared whenever the car stops
+  sliding, so a new slide never draws a line across the map. Each wheel gets two strands offset by
+  ±0.85 px perpendicular, the outer one with half the life, which tapers the trail. Cap ~200
+  segments; `line()` per segment costs ~2–3% CPU at full trail.
 - Cones spawn at 8% of generated nodes, are knocked flying on contact and cut speed to ~78%.
 
 ## PICO-8 / Lua gotchas that cost time here
