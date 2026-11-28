@@ -18,12 +18,22 @@ PICO-8 lives at `C:\Util\pico-8\pico8.exe` (not on PATH). Its cart root is
 ## Code map (`__lua__`)
 
 - `nd[]` is the track centerline: one node every `step=8` px, 8 compass headings (`dirs`).
-  `gen()` builds ~36 nodes (288 px) ahead of `ci`; past 380 nodes the oldest are dropped and `ci`
-  is corrected. Anything stored by node index breaks on that trim.
-- `ci` is the car's nearest node index (local ±5 search each frame). `roadq()` returns distance to
-  the road plus the nearest centerline point, used for grass detection and the return arrow.
+  `gen()` builds ~36 nodes (288 px) ahead of `c1.ci`; past 380 nodes the oldest are dropped and
+  both cars' `ci` are corrected. Anything stored by node index breaks on that trim.
+- Two cars, same physics: `c1` (sprites 64–71) and `c2` (96–103), both in `cars[]`, both built by
+  `newcar()` and stepped by `upd(car,ax,ay)`. `c2` is only stepped once player 2 has touched a
+  button (`p2on`, sticky) so solo play costs nothing.
+- `car.ci` is the car's nearest node index (local ±5 search each frame). `roadq(qx,qy,ci)` returns
+  distance to the road plus the nearest centerline point, used for grass detection and the return
+  arrow.
+- Camera: follows `c1` alone until `p2on`, then the midpoint of the two cars. Once `p2on`, the
+  trailing car (lower `ci`) is pulled toward the leader so they stay within 80 px — only the
+  trailing car moves, otherwise two cars pulling apart would both stall. On the first `p2on` the
+  follower is re-acquired: `ci` is synced, or it is teleported 3 nodes behind if it was left >160 px
+  away.
 - Rendering is immediate-mode, not `map()`: `seg()` scanline-fills each segment's mitered quad,
-  `miter()` builds the corner points. The 2-row fill step is deliberate (see Perf).
+  `miter()` builds the corner points. The 2-row fill step is deliberate (see Perf). The drawn
+  node range is still centred on `c1.ci` (±16/+24 nodes); 80 px of tether keeps `c2` inside it.
 - The white edges and the centre dashes are **sprites**, stamped with `spr` along the path:
   72–79 edge tiles and 80–87 dash tiles, one set per of the 8 directions. `diridx()` maps a
   heading vector to 0–7. Edges are stamped twice per segment side (t=.3 and .7); a single stamp
@@ -34,9 +44,13 @@ PICO-8 lives at `C:\Util\pico-8\pico8.exe` (not on PATH). Its cart root is
 - Skid marks (`marks`) are short `line()` segments between last frame's and this frame's rear-wheel
   positions — `pw[1..2]` holds the previous wheel points and is cleared whenever the car stops
   sliding, so a new slide never draws a line across the map. Each wheel gets two strands offset by
-  ±0.85 px perpendicular, the outer one with half the life, which tapers the trail. Cap ~200
-  segments; `line()` per segment costs ~2–3% CPU at full trail.
-- Cones spawn at 8% of generated nodes, are knocked flying on contact and cut speed to ~78%.
+  ±0.85 px perpendicular, the outer one with half the life, which tapers the trail. Cap ~240
+  segments shared by both cars; `line()` per segment costs ~2–3% CPU at full trail.
+- Cones come in clusters: every 6–17 generated nodes, 2–5 cones are dropped on consecutive nodes
+  along the road ahead, ±4.5 px off the centerline, with a 30% chance of a mirrored partner. They
+  are knocked flying on contact and cut speed to ~78%. **The cull radius (520 px, Manhattan) must
+  stay above the 288 px generation lead**, otherwise every cone is deleted on the frame it spawns
+  and the road looks empty — that bug is why the road had almost no cones.
 
 ## PICO-8 / Lua gotchas that cost time here
 
@@ -59,10 +73,12 @@ PICO-8 lives at `C:\Util\pico-8\pico8.exe` (not on PATH). Its cart root is
 
 ## File format
 
-- `__gfx__`: 128 rows × 128 chars, one hex digit per pixel; 16 sprites per row. The file has 48
-  rows: sprites 64–71 cars (8 directions, red body + white nose), 72–79 road edge tiles,
-  80–87 centre dash tiles, 88–95 empty. Regenerate them with `python tools/gen_sprites.py`
-  instead of hand-editing hex; direction order is 0 = up, clockwise.
+- `__gfx__`: 128 rows × 128 chars, one hex digit per pixel; 16 sprites per row, 8 rows per sprite
+  band. The file has 56 rows: sprites 64–71 car 1, 72–79 road edge tiles (right half of rows
+  32–39), 80–87 centre dashes (left half of rows 40–47), 88–95 empty, 96–103 car 2. **Both cars are
+  hand-drawn in PICO-8** — never regenerate them; `python tools/gen_sprites.py` only rewrites the
+  edge/dash sprites 72–87 and is byte-identical when nothing changed. Direction order is 0 = up,
+  clockwise, for both cars.
 - `__map__`: 32 rows × 256 chars, **two** hex digits per tile. Nothing reads it — it and gfx rows
   0–31 hold the old mock art.
 - Keep LF endings and the trailing newline; a CRLF rewrite makes every line a diff.

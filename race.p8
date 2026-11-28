@@ -3,54 +3,55 @@ version 43
 __lua__
 -- race: endless top-down racer
 -- arrows = accelerate in that direction (car drifts), grass slows + shakes
+-- player 2 (SDFE) joins on the first key press: camera then frames both cars
 
 step=8
 hw=12
 dirs={{0,-1},{.7071,-.7071},{1,0},{.7071,.7071},{0,1},{-.7071,.7071},{-1,0},{-.7071,-.7071}}
+
+function newcar(px,py,cs,i)
+	return {x=px,y=py,vx=0,vy=0,fa=0,ci=i,on=true,slip=0,pw={},sp=cs,rd=0,qx=0,qy=0,spd=0}
+end
 
 function _init()
 	nd={}
 	hd=1
 	segl=0
 	jo=0
+	cgn=4
+	cgl=0
 	cones={}
 	marks={}
-	pw={}
 	dust={}
-	x=0
-	y=-136
-	vx=0
-	vy=0
-	fa=0
-	ci=17
-	cx=x-64
-	cy=y-64
 	shake=0
 	dist=0
-	on=true
-	slip=0
-	qx=0
-	qy=0
+	p2on=false
 	for i=1,26 do
 		add(nd,{x=0,y=-i*step,hx=0,hy=-1})
 	end
+	c1=newcar(0,-136,64,17)
+	c2=newcar(0,-112,96,15)
+	cars={c1,c2}
 	gen()
+	cx=c1.x-64
+	cy=c1.y-64
 end
 
 function gen()
-	while #nd<ci+36 do
+	while #nd<c1.ci+36 do
 		if #nd>380 then
 			local n=#nd-380
 			for i=1,n do
 				deli(nd,1)
 			end
-			ci-=n
+			c1.ci-=n
+			c2.ci=max(c2.ci-n,1)
 		end
 		segl-=1
 		if segl<=0 then
 			local t=nd[#nd]
 			local ref=nd[max(#nd-18,1)]
-			local c={}
+			local cc={}
 			for d=-1,1 do
 				local nh=(hd-1+d)%8+1
 				local ok=false
@@ -64,13 +65,13 @@ function gen()
 					ok=t.y<ref.y+60 and rnd()<.5
 				end
 				if ok then
-					add(c,nh)
+					add(cc,nh)
 				end
 			end
-			if #c<1 then
-				c={1}
+			if #cc<1 then
+				cc={1}
 			end
-			hd=c[flr(rnd(#c))+1]
+			hd=cc[flr(rnd(#cc))+1]
 			segl=5+flr(rnd(9))
 			jo=1
 		end
@@ -80,20 +81,30 @@ function gen()
 		local ny=t.y+d[2]*step
 		add(nd,{x=nx,y=ny,hx=d[1],hy=d[2],j=jo})
 		jo=0
-		if rnd()<.08 then
-			local o=rnd(14)-7
+		if cgl>0 then
+			cgl-=1
+			local o=rnd(9)-4.5
 			add(cones,{x=nx-d[2]*o,y=ny+d[1]*o,a=0,st=0})
+			if rnd()<.3 then
+				add(cones,{x=nx+d[2]*o,y=ny-d[1]*o,a=0,st=0})
+			end
+		else
+			cgn-=1
+			if cgn<1 then
+				cgn=6+flr(rnd(12))
+				cgl=2+flr(rnd(4))
+			end
 		end
 	end
 end
 
-function roadq(qx,qy)
+function roadq(qx,qy,i)
 	local bd=30000
 	local rx=qy
 	local ry=qx
-	for i=max(ci-3,1),min(ci+3,#nd-1) do
-		local n=nd[i]
-		local m=nd[i+1]
+	for k=max(i-3,1),min(i+3,#nd-1) do
+		local n=nd[k]
+		local m=nd[k+1]
 		local dx=m.x-n.x
 		local dy=m.y-n.y
 		local t=((qx-n.x)*dx+(qy-n.y)*dy)/(dx*dx+dy*dy)
@@ -116,103 +127,204 @@ function roadq(qx,qy)
 	return sqrt(bd),rx,ry
 end
 
-function _update()
-	local ax=0
-	local ay=0
-	if btn(0) then
-		ax-=1
-	end
-	if btn(1) then
-		ax+=1
-	end
-	if btn(2) then
-		ay-=1
-	end
-	if btn(3) then
-		ay+=1
-	end
-	if ax~=0 and ay~=0 then
-		ax*=.7071
-		ay*=.7071
-	end
-
-	local bi=ci
+function upd(c,ax,ay)
+	local bi=c.ci
 	local bd=30000
-	for i=max(ci-5,1),min(ci+5,#nd) do
+	for i=max(c.ci-5,1),min(c.ci+5,#nd) do
 		local n=nd[i]
-		local ddx=min(abs(x-n.x),120)
-		local ddy=min(abs(y-n.y),120)
+		local ddx=min(abs(c.x-n.x),120)
+		local ddy=min(abs(c.y-n.y),120)
 		local d=ddx*ddx+ddy*ddy
 		if d<bd then
 			bd=d
 			bi=i
 		end
 	end
-	ci=bi
-
-	local rd
-	rd,qx,qy=roadq(x,y)
-	on=rd<hw-1
-
-	local spd=sqrt(vx*vx+vy*vy)
-	vx+=ax*.06
-	vy+=ay*.06
+	c.ci=bi
+	c.rd,c.qx,c.qy=roadq(c.x,c.y,c.ci)
+	c.on=c.rd<hw-1
+	local spd=sqrt(c.vx*c.vx+c.vy*c.vy)
+	c.vx+=ax*.06
+	c.vy+=ay*.06
 	local f=.955
-	if not on then
+	if not c.on then
 		f=.90
 		shake=max(shake,.3+spd*1.2)
-	else
-		shake=max(shake-.2,0)
 	end
-	vx*=f
-	vy*=f
-	x+=vx
-	y+=vy
-
-	spd=sqrt(vx*vx+vy*vy)
-	if spd>.05 or ax~=0 or ay~=0 then
-		local tx=vx
-		local ty=vy
+	c.vx*=f
+	c.vy*=f
+	c.x+=c.vx
+	c.y+=c.vy
+	c.spd=sqrt(c.vx*c.vx+c.vy*c.vy)
+	if c.spd>.05 or ax~=0 or ay~=0 then
+		local tx=c.vx
+		local ty=c.vy
 		if ax~=0 or ay~=0 then
 			tx=ax
 			ty=ay
 		end
 		local ta=(.25+atan2(tx,-ty))%1
-		local d=(ta-fa+.5)%1-.5
-		fa+=d*.12
-		local va=(.25+atan2(vx,-vy))%1
-		slip=abs((va-fa+.5)%1-.5)
-		if on and spd>.2 and slip>.02 then
-			local fx=sin(fa)
-			local fy=-cos(fa)
+		local d=(ta-c.fa+.5)%1-.5
+		c.fa=(c.fa+d*.12)%1
+		local va=(.25+atan2(c.vx,-c.vy))%1
+		c.slip=abs((va-c.fa+.5)%1-.5)
+		if c.on and c.spd>.2 and c.slip>.02 then
+			local fx=sin(c.fa)
+			local fy=-cos(c.fa)
 			local ox=fy*.85
 			local oy=-fx*.85
 			for i=1,2 do
 				local k=i*2-3
-				local wx=x-fx*3-fy*2*k
-				local wy=y-fy*3+fx*2*k
-				local p=pw[i]
+				local wx=c.x-fx*3-fy*2*k
+				local wy=c.y-fy*3+fx*2*k
+				local p=c.pw[i]
 				if p then
 					add(marks,{x=p.x+ox,y=p.y+oy,x2=wx+ox,y2=wy+oy,l=64})
 					add(marks,{x=p.x-ox,y=p.y-oy,x2=wx-ox,y2=wy-oy,l=32})
 				end
-				pw[i]={x=wx,y=wy}
+				c.pw[i]={x=wx,y=wy}
 			end
-			while #marks>200 do
+			while #marks>240 do
 				deli(marks,1)
 			end
 		else
-			pw[1]=nil
-			pw[2]=nil
+			c.pw[1]=nil
+			c.pw[2]=nil
 		end
 	end
-
-	if not on and spd>.2 then
-		add(dust,{x=x+rnd(6)-3,y=y+rnd(6)-3,vx=rnd(1)-.5,vy=rnd(1)-.5,l=14})
-		while #dust>24 do
+	if not c.on and c.spd>.2 then
+		add(dust,{x=c.x+rnd(6)-3,y=c.y+rnd(6)-3,vx=rnd(1)-.5,vy=rnd(1)-.5,l=14})
+		while #dust>32 do
 			deli(dust,1)
 		end
 	end
+end
+
+function _update()
+	local a1x=0
+	local a1y=0
+	if btn(0) then
+		a1x-=1
+	end
+	if btn(1) then
+		a1x+=1
+	end
+	if btn(2) then
+		a1y-=1
+	end
+	if btn(3) then
+		a1y+=1
+	end
+	if a1x~=0 and a1y~=0 then
+		a1x*=.7071
+		a1y*=.7071
+	end
+	local a2x=0
+	local a2y=0
+	if btn(0,1) then
+		a2x-=1
+	end
+	if btn(1,1) then
+		a2x+=1
+	end
+	if btn(2,1) then
+		a2y-=1
+	end
+	if btn(3,1) then
+		a2y+=1
+	end
+	if a2x~=0 and a2y~=0 then
+		a2x*=.7071
+		a2y*=.7071
+	end
+	for i=0,5 do
+		if btn(i,1) then
+			if not p2on then
+				-- player 2 joins: re-acquire the track node, bring the car
+				-- back on screen if it was left far behind
+				if abs(c2.x-c1.x)+abs(c2.y-c1.y)>160 then
+					c2.ci=max(c1.ci-3,1)
+					local n=nd[c2.ci]
+					c2.x=n.x
+					c2.y=n.y
+					c2.vx=0
+					c2.vy=0
+					c2.pw={}
+				else
+					c2.ci=c1.ci
+				end
+			end
+			p2on=true
+		end
+	end
+
+	shake=max(shake-.2,0)
+	upd(c1,a1x,a1y)
+	if p2on or a2x~=0 or a2y~=0 then
+		upd(c2,a2x,a2y)
+	end
+
+	if p2on then
+		-- only the car further back is pulled forward, so the leader never stalls
+		local l=c1
+		local t=c2
+		if c2.ci>c1.ci then
+			l=c2
+			t=c1
+		end
+		local dx=t.x-l.x
+		local dy=t.y-l.y
+		local ddx=min(abs(dx),120)
+		local ddy=min(abs(dy),120)
+		local d=sqrt(ddx*ddx+ddy*ddy)
+		if d>80 then
+			local k=(d-80)/d
+			local mx=dx*k
+			local my=dy*k
+			local ml=sqrt(mx*mx+my*my)
+			if ml>5 then
+				mx*=5/ml
+				my*=5/ml
+			end
+			t.x-=mx
+			t.y-=my
+		end
+	end
+
+	for i=#cones,1,-1 do
+		local q=cones[i]
+		if q.st==0 then
+			local hit=false
+			for j=1,2 do
+				local c=cars[j]
+				local dx=c.x-q.x
+				local dy=c.y-q.y
+				if dx*dx+dy*dy<24 then
+					q.st=1
+					q.vx=c.vx*2+rnd(1)-.5
+					q.vy=c.vy*2+rnd(1)-.5
+					c.vx*=.78
+					c.vy*=.78
+					shake=max(shake,1.5+c.spd*1.4)
+					hit=true
+					break
+				end
+			end
+			if not hit and abs(q.x-c1.x)+abs(q.y-c1.y)>520 and abs(q.x-c2.x)+abs(q.y-c2.y)>520 then
+				deli(cones,i)
+			end
+		else
+			q.x+=q.vx
+			q.y+=q.vy
+			q.vx*=.93
+			q.vy*=.93
+			q.a+=1
+			if q.a>40 then
+				deli(cones,i)
+			end
+		end
+	end
+
 	for i=#marks,1,-1 do
 		local m=marks[i]
 		m.l-=1
@@ -230,34 +342,15 @@ function _update()
 		end
 	end
 
-	for i=#cones,1,-1 do
-		local c=cones[i]
-		if c.st==0 then
-			if (x-c.x)*(x-c.x)+(y-c.y)*(y-c.y)<24 then
-				c.st=1
-				c.vx=vx*2+rnd(1)-.5
-				c.vy=vy*2+rnd(1)-.5
-				vx*=.78
-				vy*=.78
-				shake=1.5+spd*1.4
-			elseif abs(c.x-x)+abs(c.y-y)>280 then
-				deli(cones,i)
-			end
-		else
-			c.x+=c.vx
-			c.y+=c.vy
-			c.vx*=.93
-			c.vy*=.93
-			c.a+=1
-			if c.a>40 then
-				deli(cones,i)
-			end
-		end
+	dist+=c1.spd
+	local tx=c1.x
+	local ty=c1.y
+	if p2on then
+		tx=(c1.x+c2.x)/2
+		ty=(c1.y+c2.y)/2
 	end
-
-	dist+=spd
-	cx+=(x-64-cx)*.3
-	cy+=(y-64-cy)*.3
+	cx+=(tx-64-cx)*.3
+	cy+=(ty-64-cy)*.3
 	gen()
 end
 
@@ -396,8 +489,8 @@ function _draw()
 		end
 	end
 
-	local a=max(ci-16,1)
-	local b=min(ci+24,#nd-1)
+	local a=max(c1.ci-16,1)
+	local b=min(c1.ci+24,#nd-1)
 	for i=a,b do
 		seg(i,5)
 	end
@@ -429,31 +522,39 @@ function _draw()
 		rectfill(c.x-1,c.y-1,c.x,c.y+1,7)
 	end
 
-	local fi=(flr(fa*8+.5)%8+8)%8
-	spr(64+fi,x-4,y-4)
-
-	if not on then
-		local dx=qx-x
-		local dy=qy-y
-		local d=sqrt(dx*dx+dy*dy)
-		if d>1 then
-			dx/=d
-			dy/=d
-			local cc=(t()*3%1<.5) and 7 or 8
-			local bx=x+dx*14
-			local by=y+dy*14
-			line(bx,by,bx+dx*8,by+dy*8,cc)
-			local px=-dy
-			local py=dx
-			line(bx+dx*9,by+dy*9,bx+dx*3+px*6,by+dy*3+py*6,cc)
-			line(bx+dx*9,by+dy*9,bx+dx*3-px*6,by+dy*3-py*6,cc)
+	for c in all(cars) do
+		local fi=(flr(c.fa*8+.5)%8+8)%8
+		spr(c.sp+fi,c.x-4,c.y-4)
+	end
+	for c in all(cars) do
+		if not c.on then
+			local dx=c.qx-c.x
+			local dy=c.qy-c.y
+			local d=sqrt(dx*dx+dy*dy)
+			if d>1 then
+				dx/=d
+				dy/=d
+				local cc=(t()*3%1<.5) and 7 or 8
+				local bx=c.x+dx*14
+				local by=c.y+dy*14
+				line(bx,by,bx+dx*8,by+dy*8,cc)
+				local px=-dy
+				local py=dx
+				line(bx+dx*9,by+dy*9,bx+dx*3+px*6,by+dy*3+py*6,cc)
+				line(bx+dx*9,by+dy*9,bx+dx*3-px*6,by+dy*3-py*6,cc)
+			end
 		end
+	end
+	if not (c1.on and c2.on) then
 		print("off road",44,116,8+flr(t()*4)%2)
 	end
 
 	camera()
-	print("spd "..flr(sqrt(vx*vx+vy*vy)*150),2,2,7)
+	print("spd "..flr(c1.spd*150),2,2,7)
 	print(flr(dist/8).."m",2,9,6)
+	if p2on then
+		print("p2 "..flr(c2.spd*150),2,16,10)
+	end
 end
 __gfx__
 000000000000000700000000000000000000000000000000070707070707070700000000000000000000000008ccc88888888c80000000000000000000000000

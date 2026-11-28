@@ -6,6 +6,10 @@ Endless top-down racer. Arrows accelerate the car in that direction (it drifts, 
 steer like a normal car). Stay on the asphalt: grass slows you down and shakes the screen, and an
 arrow points back to the road. Knock over the orange cones — they cost you a bit of speed.
 
+Player 2 drives the yellow car with `S D F E` (default PICO-8 player-2 keys). The camera follows
+player 1 alone until player 2 touches a key; from then on it frames both cars and the trailing car
+is pulled along so the pair cannot leave the screen.
+
 ## Run
 
 Open PICO-8 and from its prompt:
